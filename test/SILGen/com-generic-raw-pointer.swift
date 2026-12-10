@@ -6,6 +6,7 @@
 // RUN: %target-swift-frontend -enable-experimental-com-interop -enable-builtin-module -enable-sil-opaque-values -I %t -emit-sil -sil-verify-all -Xllvm -sil-print-types %s | %FileCheck %s --check-prefix=CANON
 
 import Builtin
+import COM
 
 @com(interface: "51000000-0000-0000-0000-000000000001")
 protocol IItem {}
@@ -106,5 +107,56 @@ func take<T: IItem>(_ pointer: Builtin.RawPointer) -> T {
 // CANON-NEXT: copy_addr [take] [[ADDRESS]] to [init] %0 : $*T
 // CANON: return
 func take<T: IClassItem>(_ pointer: Builtin.RawPointer) -> T {
+  Builtin.takeFromRawPointer(pointer)
+}
+
+// CHECK-LABEL: sil hidden [ossa] @$s{{.*}}borrowMetatype
+// CHECK: [[ADDRESS:%.*]] = unchecked_addr_cast {{%.*}} : $*T to $*Builtin.RawPointer
+// CHECK-NEXT: [[POINTER:%.*]] = load [trivial] [[ADDRESS]]
+// CHECK: return [[POINTER]]
+// CANON-LABEL: sil hidden{{.*}} @$s{{.*}}borrowMetatype
+// CANON-NOT: copy_addr
+// CANON-NOT: destroy_addr
+// CANON: return
+// OPAQUE-LABEL: sil hidden [ossa] [opaque] @$s{{.*}}borrowMetatype
+// OPAQUE: [[VALUE:%.*]] = moveonlywrapper_to_copyable [guaranteed]
+// OPAQUE-NEXT: [[POINTER:%.*]] = unchecked_trivial_bit_cast [[VALUE]] : $T to $Builtin.RawPointer
+// OPAQUE: return [[POINTER]]
+func borrowMetatype<T>(_ value: borrowing T) -> Builtin.RawPointer
+    where T.Type: COMInterface {
+  Builtin.bridgeToRawPointer(value)
+}
+
+// CHECK-LABEL: sil hidden [ossa] @$s{{.*}}retainMetatype
+// CHECK: [[ADDRESS:%.*]] = unchecked_addr_cast {{%.*}} : $*Builtin.RawPointer to $*T
+// CHECK-NEXT: copy_addr [[ADDRESS]] to [init] %0 : $*T
+// CHECK: return
+// OPAQUE-LABEL: sil hidden [ossa] [opaque] @$s{{.*}}retainMetatype
+// OPAQUE: [[ADDRESS:%.*]] = unchecked_addr_cast {{%.*}} : $*Builtin.RawPointer to $*T
+// OPAQUE-NEXT: [[VALUE:%.*]] = load [copy] [[ADDRESS]] : $*T
+// OPAQUE: return [[VALUE]]
+// CANON-LABEL: sil hidden{{.*}} @$s{{.*}}retainMetatype
+// CANON: [[ADDRESS:%.*]] = unchecked_addr_cast {{%.*}} : $*Builtin.RawPointer to $*T
+// CANON-NEXT: copy_addr [[ADDRESS]] to [init] %0 : $*T
+// CANON: return
+func retainMetatype<T>(_ pointer: Builtin.RawPointer) -> T
+    where T.Type: COMInterface {
+  Builtin.bridgeFromRawPointer(pointer)
+}
+
+// CHECK-LABEL: sil hidden [ossa] @$s{{.*}}takeMetatype
+// CHECK: [[ADDRESS:%.*]] = unchecked_addr_cast {{%.*}} : $*Builtin.RawPointer to $*T
+// CHECK-NEXT: copy_addr [take] [[ADDRESS]] to [init] %0 : $*T
+// CHECK: return
+// OPAQUE-LABEL: sil hidden [ossa] [opaque] @$s{{.*}}takeMetatype
+// OPAQUE: [[ADDRESS:%.*]] = unchecked_addr_cast {{%.*}} : $*Builtin.RawPointer to $*T
+// OPAQUE-NEXT: [[VALUE:%.*]] = load [take] [[ADDRESS]] : $*T
+// OPAQUE: return [[VALUE]]
+// CANON-LABEL: sil hidden{{.*}} @$s{{.*}}takeMetatype
+// CANON: [[ADDRESS:%.*]] = unchecked_addr_cast {{%.*}} : $*Builtin.RawPointer to $*T
+// CANON-NEXT: copy_addr [take] [[ADDRESS]] to [init] %0 : $*T
+// CANON: return
+func takeMetatype<T>(_ pointer: Builtin.RawPointer) -> T
+    where T.Type: COMInterface {
   Builtin.takeFromRawPointer(pointer)
 }

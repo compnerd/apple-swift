@@ -4,6 +4,7 @@
 // RUN: %target-swift-frontend -enable-experimental-com-interop -enable-builtin-module -enable-sil-opaque-values -I %t -emit-silgen -verify %s
 
 import Builtin
+import COM
 
 @com(interface: "51000000-0000-0000-0000-000000000001")
 protocol IItem {}
@@ -40,6 +41,24 @@ func take<T: IItem>(_ pointer: Builtin.RawPointer) -> T? {
 }
 
 func take<T: IItem>(_ pointer: Builtin.RawPointer) -> (T, T) {
+  Builtin.takeFromRawPointer(pointer)
+  // expected-error@-1 {{invalid use of builtin: takeFromRawPointer result must have an object or interface pointer representation}}
+}
+
+func borrowNativeMetatype<T>(_ value: borrowing T) -> Builtin.RawPointer
+    where T.Type: Native {
+  Builtin.bridgeToRawPointer(value)
+  // expected-error@-1 {{invalid use of builtin: bridgeToRawPointer operand must have an object or interface pointer representation}}
+}
+
+func retainOptionalMetatype<T>(_ pointer: Builtin.RawPointer) -> T?
+    where T.Type: COMInterface {
+  Builtin.bridgeFromRawPointer(pointer)
+  // expected-error@-1 {{invalid use of builtin: bridgeFromRawPointer result must have an object or interface pointer representation}}
+}
+
+func takePairMetatype<T>(_ pointer: Builtin.RawPointer) -> (T, T)
+    where T.Type: COMInterface {
   Builtin.takeFromRawPointer(pointer)
   // expected-error@-1 {{invalid use of builtin: takeFromRawPointer result must have an object or interface pointer representation}}
 }

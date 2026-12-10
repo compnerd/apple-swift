@@ -25,6 +25,7 @@
 #include "SILGenFunction.h"
 #include "swift/AST/ASTContext.h"
 #include "swift/AST/Builtins.h"
+#include "swift/AST/ConformanceLookup.h"
 #include "swift/AST/DiagnosticsSIL.h"
 #include "swift/AST/DistributedDecl.h"
 #include "swift/AST/FileUnit.h"
@@ -400,13 +401,20 @@ static ManagedValue emitBuiltinCastFromNativeObject(SILGenFunction &SGF,
   return emitCastFromReferenceType(SGF, loc, substitutions, args, C);
 }
 
-// A COM-constrained archetype has an object or interface pointer
-// representation, even when its generic ABI passes it indirectly. The
-// pointer need not refer to a particular COM interface.
+// A COM interface constraint on an archetype or its metatype guarantees a
+// pointer representation, even when the generic ABI passes it indirectly.
 static bool isCOMConstrainedArchetype(SILType type) {
-  if (auto *archetype = type.getASTType()->getAs<ArchetypeType>())
-    return archetype->hasCOMInterfaceConstraint();
-  return false;
+  auto *archetype = type.getASTType()->getAs<ArchetypeType>();
+  if (!archetype)
+    return false;
+  if (archetype->hasCOMInterfaceConstraint())
+    return true;
+
+  auto *protocol = archetype->getASTContext().getProtocol(
+      KnownProtocolKind::COMInterface);
+  return protocol &&
+         lookupConformance(MetatypeType::get(archetype), protocol,
+                           /*allowMissing=*/false).isAbstract();
 }
 
 /// Specialized emitter for Builtin.bridgeToRawPointer.
